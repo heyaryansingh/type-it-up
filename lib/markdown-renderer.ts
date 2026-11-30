@@ -54,7 +54,7 @@ export function renderToMarkdown(
   if (includeYamlFrontmatter) {
     lines.push("---");
     if (title) {
-      lines.push(`title: "${title}"`);
+      lines.push(`title: ${JSON.stringify(title)}`);
     }
     lines.push(`date: ${new Date().toISOString().split("T")[0]}`);
     lines.push(`pages: ${document.pages.length}`);
