@@ -81,6 +81,13 @@ export function validateEquation(latex: string, autoCorrect = true): ValidationR
   };
 }
 
+/** True when latex[i] follows an odd run of backslashes: \{ is a literal brace, \\{ a line break then a real brace. */
+function isEscaped(latex: string, i: number): boolean {
+  let slashes = 0;
+  for (let j = i - 1; j >= 0 && latex[j] === '\\'; j--) slashes++;
+  return slashes % 2 === 1;
+}
+
 /**
  * Check for matching brackets, braces, and parentheses in LaTeX.
  */
@@ -96,8 +103,7 @@ function checkBracketMatching(latex: string): ValidationError[] {
   for (let i = 0; i < latex.length; i++) {
     const char = latex[i];
 
-    // Skip escaped characters
-    if (i > 0 && latex[i - 1] === '\\') continue;
+    if (isEscaped(latex, i)) continue;
 
     if (['(', '[', '{'].includes(char)) {
       stack.push({ char, pos: i });
@@ -152,9 +158,6 @@ function checkCommands(latex: string): ValidationError[] {
     'mathrm',
     'overline',
     'underline',
-    'sum',
-    'prod',
-    'int',
   ];
 
   const commandPattern = /\\([a-zA-Z]+)/g;
@@ -167,7 +170,8 @@ function checkCommands(latex: string): ValidationError[] {
     // Check if command requires arguments but none provided
     if (commandsWithArgs.includes(command)) {
       const afterCommand = latex.substring(pos + match[0].length).trimStart();
-      if (!afterCommand.startsWith('{')) {
+      // \sqrt[n]{x} takes an optional argument first
+      if (!afterCommand.startsWith('{') && !(command === 'sqrt' && afterCommand.startsWith('['))) {
         errors.push({
           type: 'missing_argument',
           message: `Command '\\${command}' requires arguments`,
@@ -210,14 +214,15 @@ function checkSyntax(latex: string): ValidationError[] {
     });
   }
 
-  // Check for double superscripts/subscripts without braces
-  const doubleScriptPattern = /[_^][^{][_^]/g;
+  // Double superscript (x^2^3) or double subscript (x_1_2) is a LaTeX error;
+  // mixed x_0^1 is standard (limits on \int, \sum) and must not be flagged.
+  const doubleScriptPattern = /\^[^{]\^|_[^{]_/g;
   while ((match = doubleScriptPattern.exec(latex)) !== null) {
     errors.push({
       type: 'syntax_error',
-      message: 'Ambiguous superscript/subscript without braces',
+      message: `Double ${match[0][0] === '_' ? 'subscript' : 'superscript'}`,
       position: match.index,
-      suggestion: 'Use braces to clarify: x^{2}_{1} instead of x^2_1',
+      suggestion: 'Use braces to clarify: x^{2^3} instead of x^2^3',
     });
   }
 
@@ -271,8 +276,7 @@ function calculateNestingDepth(latex: string): number {
   for (let i = 0; i < latex.length; i++) {
     const char = latex[i];
 
-    // Skip escaped characters
-    if (i > 0 && latex[i - 1] === '\\') continue;
+    if (isEscaped(latex, i)) continue;
 
     if (char === '{') {
       depth++;
