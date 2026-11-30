@@ -188,9 +188,11 @@ export class CircuitBreaker {
     const totalRequests = this.failureCount + this.successCount;
 
     // Check if we should open the circuit
+    // A failed half-open probe reopens the circuit immediately
     if (
-      totalRequests >= this.config.minimumRequests &&
-      this.failureCount >= this.config.failureThreshold
+      this.state === CircuitState.HALF_OPEN ||
+      (totalRequests >= this.config.minimumRequests &&
+        this.failureCount >= this.config.failureThreshold)
     ) {
       this.state = CircuitState.OPEN;
       this.nextAttemptTime = Date.now() + this.config.resetTimeout;
