@@ -32,18 +32,37 @@ export async function POST(request: NextRequest) {
       filename = file.name;
     } else {
       // Handle JSON with base64 image
-      const body = await request.json();
-      imageBase64 = body.imageBase64;
-      mimeType = body.mimeType || "image/png";
-      filename = body.filename || "document.png";
-      projectId = body.projectId || crypto.randomUUID();
+      let body: Record<string, unknown>;
+      try {
+        body = await request.json();
+      } catch {
+        body = null as never;
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return NextResponse.json(
+          { success: false, error: "Request body must be a JSON object" },
+          { status: 400 }
+        );
+      }
 
-      if (!imageBase64) {
+      if (typeof body.imageBase64 !== "string" || !body.imageBase64) {
         return NextResponse.json(
           { success: false, error: "No image data provided" },
           { status: 400 }
         );
       }
+      for (const key of ["mimeType", "filename", "projectId"]) {
+        if (body[key] != null && typeof body[key] !== "string") {
+          return NextResponse.json(
+            { success: false, error: `${key} must be a string` },
+            { status: 400 }
+          );
+        }
+      }
+      imageBase64 = body.imageBase64;
+      mimeType = (body.mimeType as string) || "image/png";
+      filename = (body.filename as string) || "document.png";
+      projectId = (body.projectId as string) || crypto.randomUUID();
     }
 
     // Check if Groq is configured
