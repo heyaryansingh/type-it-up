@@ -10,6 +10,7 @@ export interface CacheEntry<T> {
   data: T;
   timestamp: number;
   ttl: number; // Time to live in milliseconds
+  source?: string; // Full unhashed key, used to reject 32-bit hash collisions
 }
 
 class DocumentCache<T> {
@@ -23,11 +24,12 @@ class DocumentCache<T> {
   /**
    * Generate cache key from document or content
    */
+  private sourceOf(input: string | object): string {
+    return typeof input === 'string' ? input : JSON.stringify(input);
+  }
+
   private generateKey(input: string | object): string {
-    if (typeof input === 'string') {
-      return `${this.namespace}:${this.hashString(input)}`;
-    }
-    return `${this.namespace}:${this.hashString(JSON.stringify(input))}`;
+    return `${this.namespace}:${this.hashString(this.sourceOf(input))}`;
   }
 
   /**
@@ -48,10 +50,11 @@ class DocumentCache<T> {
    */
   get(key: string | object): T | null {
     const cacheKey = this.generateKey(key);
+    const source = this.sourceOf(key);
 
     // Check memory cache first
     const memEntry = this.memoryCache.get(cacheKey);
-    if (memEntry && Date.now() - memEntry.timestamp < memEntry.ttl) {
+    if (memEntry && memEntry.source === source && Date.now() - memEntry.timestamp < memEntry.ttl) {
       return memEntry.data;
     }
 
@@ -61,7 +64,9 @@ class DocumentCache<T> {
         const stored = localStorage.getItem(cacheKey);
         if (stored) {
           const entry: CacheEntry<T> = JSON.parse(stored);
-          if (Date.now() - entry.timestamp < entry.ttl) {
+          if (entry.source !== source) {
+            // Hash collision with a different input - treat as a miss
+          } else if (Date.now() - entry.timestamp < entry.ttl) {
             // Restore to memory cache
             this.memoryCache.set(cacheKey, entry);
             return entry.data;
@@ -87,6 +92,7 @@ class DocumentCache<T> {
       data,
       timestamp: Date.now(),
       ttl: ttlMs,
+      source: this.sourceOf(key),
     };
 
     // Store in memory
