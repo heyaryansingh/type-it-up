@@ -33,7 +33,15 @@ const ALLOWED_TYPES = [
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
-    const files = formData.getAll("files") as File[];
+    const entries = formData.getAll("files");
+    // A text field named "files" yields a string, not a File; reject instead of 500ing on file.arrayBuffer().
+    if (entries.some((entry) => typeof entry === "string")) {
+      return NextResponse.json(
+        { success: false, error: "\"files\" must contain file uploads" },
+        { status: 400 }
+      );
+    }
+    const files = entries as File[];
 
     if (!files || files.length === 0) {
       return NextResponse.json(
