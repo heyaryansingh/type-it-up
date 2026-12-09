@@ -25,6 +25,13 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+      // A text field named "file" yields a string, which has no arrayBuffer().
+      if (typeof file === "string") {
+        return NextResponse.json(
+          { success: false, error: "\"file\" must be a file upload" },
+          { status: 400 }
+        );
+      }
 
       const buffer = Buffer.from(await file.arrayBuffer());
       imageBase64 = buffer.toString("base64");
