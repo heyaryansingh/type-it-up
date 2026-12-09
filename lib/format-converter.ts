@@ -572,8 +572,12 @@ ${metadata.title ? `\\maketitle\n\n` : ''}${content}
     }
 
     // Numeric entities
-    text = text.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)));
-    text = text.replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+    // fromCodePoint (not fromCharCode) so astral code points like &#128512; decode
+    // correctly; out-of-range values are left as-is instead of wrapping to garbage.
+    const decodeCodePoint = (match: string, cp: number) =>
+      cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : match;
+    text = text.replace(/&#(\d+);/g, (m, code) => decodeCodePoint(m, parseInt(code, 10)));
+    text = text.replace(/&#x([0-9a-f]+);/gi, (m, code) => decodeCodePoint(m, parseInt(code, 16)));
 
     return text;
   }
