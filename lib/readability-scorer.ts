@@ -89,6 +89,15 @@ export function countSyllables(word: string): number {
     count -= 1;
   }
 
+  // Silent inflections: "-ed" except after t/d ("jumped" 1, "wanted" 2) and
+  // "-es" except after sibilants or "-le" ("makes" 1, "boxes" 2, "tables" 2).
+  // Counting them inflated syllables/word and dragged Flesch ease down.
+  if (count > 1 && /[^aeiouytd]ed$/.test(normalized)) {
+    count -= 1;
+  } else if (count > 1 && /[^aeiouy]es$/.test(normalized) && !/(s|x|z|ch|sh|c|g|l)es$/.test(normalized)) {
+    count -= 1;
+  }
+
   return Math.max(count, 1);
 }
 
