@@ -110,6 +110,37 @@ export function detectFileType(buffer: Buffer): string | null {
   return null;
 }
 
+/** Largest image sent to the vision model; Groq caps image requests at 20MB. */
+export const MAX_VISION_IMAGE_SIZE = 20 * 1024 * 1024;
+
+/**
+ * Check that an upload is something the vision model can read, going by its
+ * bytes rather than the client-declared type.
+ *
+ * @returns The detected MIME type, or an HTTP status and message to reject with
+ */
+export function checkVisionImage(
+  buffer: Buffer
+): { mimeType: string } | { status: number; error: string } {
+  if (buffer.length === 0) {
+    return { status: 400, error: "File is empty" };
+  }
+  if (buffer.length > MAX_VISION_IMAGE_SIZE) {
+    return {
+      status: 413,
+      error: `Image is ${(buffer.length / 1024 / 1024).toFixed(1)}MB; the limit is ${MAX_VISION_IMAGE_SIZE / 1024 / 1024}MB`,
+    };
+  }
+  const mimeType = detectFileType(buffer);
+  if (mimeType === "application/pdf") {
+    return { status: 415, error: "PDFs cannot be read directly. Export the page as a PNG or JPEG and upload that" };
+  }
+  if (!mimeType) {
+    return { status: 415, error: "Unsupported file. Upload a JPEG, PNG, WebP or GIF image" };
+  }
+  return { mimeType };
+}
+
 /**
  * Reads width/height from a WebP buffer by parsing the VP8/VP8L/VP8X chunk.
  * Supports lossy (VP8), lossless (VP8L), and extended (VP8X) formats.

@@ -139,8 +139,8 @@ export default function Home() {
         body: formData,
       });
 
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || `Processing failed (${res.status})`);
       const doc: DocumentJSON = data.document;
 
       // Auto-crop regions before setting document

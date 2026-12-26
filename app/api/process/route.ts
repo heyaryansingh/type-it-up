@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processImageWithVision, isGroqConfigured } from "@/lib/groq-vision";
+import { checkVisionImage } from "@/lib/file-validation";
 
 export const runtime = "nodejs";
 export const maxDuration = 120; // 2 minutes for vision processing
@@ -8,8 +9,7 @@ export async function POST(request: NextRequest) {
   try {
     const contentType = request.headers.get("content-type") || "";
 
-    let imageBase64: string;
-    let mimeType: string;
+    let image: Buffer;
     let filename: string;
     let projectId: string;
 
@@ -33,9 +33,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const buffer = Buffer.from(await file.arrayBuffer());
-      imageBase64 = buffer.toString("base64");
-      mimeType = file.type || "image/png";
+      image = Buffer.from(await file.arrayBuffer());
       filename = file.name;
     } else {
       // Handle JSON with base64 image
@@ -58,7 +56,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      for (const key of ["mimeType", "filename", "projectId"]) {
+      for (const key of ["filename", "projectId"]) {
         if (body[key] != null && typeof body[key] !== "string") {
           return NextResponse.json(
             { success: false, error: `${key} must be a string` },
@@ -66,8 +64,8 @@ export async function POST(request: NextRequest) {
           );
         }
       }
-      imageBase64 = body.imageBase64;
-      mimeType = (body.mimeType as string) || "image/png";
+      // Accept a full data URL as well as bare base64
+      image = Buffer.from(body.imageBase64.replace(/^data:[^,]*,/, ""), "base64");
       filename = (body.filename as string) || "document.png";
       projectId = (body.projectId as string) || crypto.randomUUID();
     }
@@ -82,10 +80,19 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Reject what the model cannot read before spending an API call on it
+    const check = checkVisionImage(image);
+    if ("error" in check) {
+      return NextResponse.json(
+        { success: false, error: check.error },
+        { status: check.status }
+      );
+    }
+
     // Process with Groq Vision
     const result = await processImageWithVision(
-      imageBase64,
-      mimeType,
+      image.toString("base64"),
+      check.mimeType,
       projectId,
       filename
     );
