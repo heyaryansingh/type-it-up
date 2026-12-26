@@ -8,6 +8,10 @@ import type { DocumentJSON, RegionJSON } from "./types";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
+// Groq retires models on short notice (llama-4-scout went on 2026-07-17), so the
+// id can be overridden without a code change. It must accept image input.
+const DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b";
+
 export interface VisionResult {
   success: boolean;
   document?: DocumentJSON;
@@ -51,6 +55,8 @@ export async function processImageWithVision(
     };
   }
 
+  const model = process.env.GROQ_VISION_MODEL || DEFAULT_VISION_MODEL;
+
   try {
     const systemPrompt = `You are a high-fidelity document reconstruction engine. Your goal is to map handwritten or printed documents to a digital layout with SURGICAL PRECISION. 
 
@@ -83,7 +89,10 @@ Return valid JSON with "regions" array containing "type", "content", and "confid
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "meta-llama/llama-4-scout-17b-16e-instruct",
+        model,
+        // Transcription needs no chain of thought, and reasoning would eat into
+        // max_tokens. Other model families may reject the parameter.
+        ...(model.startsWith("qwen/") && { reasoning_effort: "none" }),
         messages: [
           {
             role: "user",

@@ -43,6 +43,10 @@ export interface AnalysisResult {
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
+// Overridable because Groq retires models on short notice (llama-3.1-8b-instant
+// went on 2026-08-16).
+const DEFAULT_TEXT_MODEL = "openai/gpt-oss-20b";
+
 /**
  * Analyze a document for potential issues
  */
@@ -263,6 +267,7 @@ Return your analysis as a JSON array of suggestions with this structure:
 
 Only return valid JSON. Be specific and actionable.`;
 
+  const model = process.env.GROQ_TEXT_MODEL || DEFAULT_TEXT_MODEL;
   const response = await fetch(GROQ_API_URL, {
     method: "POST",
     headers: {
@@ -270,7 +275,9 @@ Only return valid JSON. Be specific and actionable.`;
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "llama-3.1-8b-instant",
+      model,
+      // gpt-oss always reasons, and those tokens count against max_tokens
+      ...(model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: documentText },
@@ -292,9 +299,9 @@ Only return valid JSON. Be specific and actionable.`;
   }
 
   try {
-    // Parse JSON response
-    const parsed = JSON.parse(content);
-    return (parsed.suggestions || []).map(
+    // Parse JSON response, tolerating a code fence or prose around it
+    const parsed = JSON.parse(content.match(/\{[\s\S]*\}/)?.[0] ?? content);
+    return (Array.isArray(parsed.suggestions) ? parsed.suggestions : []).map(
       (s: Partial<Suggestion>, i: number) => ({
         id: `llm-${i}`,
         type: s.type || "clarification",
